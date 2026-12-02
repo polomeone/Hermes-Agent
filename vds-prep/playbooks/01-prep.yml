@@ -1,0 +1,67 @@
+---
+- name: Base Server Preparation
+  hosts: all
+  gather_facts: no
+  become: "{{ (ansible_user | default('root')) != 'root' }}"
+  vars:
+    ansible_ssh_retries: 3
+  tasks:
+    - name: "Step 0: Detect active SSH port"
+      wait_for:
+        port: "{{ item }}"
+        host: "{{ ansible_host }}"
+        timeout: 5
+        state: started
+        search_regex: OpenSSH
+      connection: local
+      become: no
+      loop:
+        - 22
+        - "{{ new_ssh_port }}"
+      register: ssh_port_check
+      failed_when: false
+
+    - name: "Step 0.1: Set detected SSH port"
+      set_fact:
+        ansible_port: "{{ item.item }}"
+      loop: "{{ ssh_port_check.results }}"
+      when: item.state is defined and item.state == "started"
+
+    - name: "Step 0.2: Gather system facts"
+      setup:
+
+    - name: "1. Install security updates, traffic monitor and base tools"
+      apt:
+        name:
+          - unattended-upgrades
+          - vnstat
+          - htop
+          - ncdu
+          - mtr-tiny
+        state: present
+        update_cache: yes
+
+    - name: "2. Enable automatic security updates"
+      copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+          APT::Periodic::AutocleanInterval "7";
+
+    - name: "3. Enable vnstat and unattended-upgrades services"
+      systemd:
+        name: "{{ item }}"
+        enabled: yes
+        state: started
+      loop:
+        - vnstat
+        - unattended-upgrades
+
+    - name: "4. Deploy authorized SSH public keys"
+      ansible.posix.authorized_key:
+        user: root
+        state: present
+        key: "{{ item }}"
+      loop: "{{ ssh_pub_keys }}"

@@ -1,0 +1,6 @@
+new_ssh_port: 54321
+host_suffix: "srv.local"
+extra_tcp_ports: []
+extra_udp_ports: []
+ssh_pub_keys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyReplaceMe user@host"

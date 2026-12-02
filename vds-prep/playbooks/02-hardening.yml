@@ -1,0 +1,161 @@
+---
+- name: "Comprehensive Hardening and Stealth Mode (Ubuntu 24.04/26.04)"
+  hosts: all
+  gather_facts: no
+  become: "{{ (ansible_user | default('root')) != 'root' }}"
+  tasks:
+    - name: "Check if custom SSH port is already open"
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ new_ssh_port }}"
+        state: started
+        search_regex: OpenSSH
+        timeout: 5
+      register: check_custom_port
+      failed_when: false
+      become: no
+      delegate_to: localhost
+
+    - name: "Use custom SSH port if open"
+      set_fact:
+        ansible_port: "{{ new_ssh_port }}"
+      when: check_custom_port.state is defined and check_custom_port.state == "started"
+
+    - name: "Fallback to port 22 if custom port is closed"
+      set_fact:
+        ansible_port: 22
+      when: check_custom_port.state is not defined or check_custom_port.state != "started"
+
+    - name: "Disable ssh.socket before changing SSH port"
+      shell: |
+        systemctl stop ssh.socket
+        systemctl disable ssh.socket
+        systemctl mask ssh.socket
+        systemctl daemon-reload
+      failed_when: false
+
+    - name: "Gather system facts"
+      setup:
+
+    - name: "1. Install UFW and Fail2Ban"
+      apt:
+        name: [ufw, fail2ban]
+        state: present
+        update_cache: yes
+
+    - name: "2. Set masked hostname"
+      hostname:
+        name: "{{ ansible_host | replace('.', '-') }}.{{ host_suffix }}"
+
+    - name: "3. Update /etc/hosts"
+      lineinfile:
+        path: /etc/hosts
+        regexp: '^127.0.1.1'
+        line: "127.0.1.1 {{ ansible_host | replace('.', '-') }}.{{ host_suffix }} {{ inventory_hostname }}"
+
+    - name: "4. Ignore ICMP ping requests"
+      ansible.posix.sysctl:
+        name: net.ipv4.icmp_echo_ignore_all
+        value: '1'
+        state: present
+        reload: yes
+
+    - name: "5. Configure systemd-resolved"
+      copy:
+        dest: /etc/systemd/resolved.conf
+        content: |
+          [Resolve]
+          DNS=1.1.1.1#cloudflare-dns.com 8.8.8.8#dns.google
+          DNSOverTLS=opportunistic
+      notify: restart_resolved
+
+    - name: "6. UFW: Allow base TCP ports"
+      ufw:
+        rule: allow
+        port: "{{ item | string }}"
+        proto: tcp
+      loop: "{{ [new_ssh_port, 80, 443] + (extra_tcp_ports | default([])) }}"
+
+    - name: "6.2 UFW: Allow UDP ports"
+      ufw:
+        rule: allow
+        port: "{{ item | string }}"
+        proto: udp
+      loop: "{{ extra_udp_ports | default([]) }}"
+
+    - name: "7. Ensure /run/sshd directory exists"
+      file:
+        path: /run/sshd
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "8. SSH: Harden sshd_config"
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        validate: "/usr/sbin/sshd -t -f %s"
+      loop:
+        - { regexp: '^#?Port', line: "Port {{ new_ssh_port }}" }
+        - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication no" }
+        - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin prohibit-password" }
+      notify: restart_ssh
+
+    - name: "9. Fail2Ban: Configure sshd jail"
+      copy:
+        dest: /etc/fail2ban/jail.local
+        content: |
+          [sshd]
+          enabled = true
+          backend = systemd
+          port = {{ new_ssh_port }}
+          maxretry = 3
+          bantime = 1h
+      notify: restart_fail2ban
+
+    - meta: flush_handlers
+
+    - name: "9.1 Ensure ssh service is running"
+      systemd:
+        name: ssh
+        state: started
+        enabled: yes
+        masked: no
+
+    - name: "9.2 Wait for SSH on new port before enabling firewall"
+      wait_for:
+        host: 127.0.0.1
+        port: "{{ new_ssh_port }}"
+        timeout: 10
+
+    - name: "10. UFW: Deny default port 22"
+      ufw:
+        rule: deny
+        port: "22"
+        proto: tcp
+      when: (new_ssh_port | int) != 22
+
+    - name: "10.1 UFW: Enable firewall"
+      ufw:
+        state: enabled
+        policy: deny
+
+  handlers:
+    - name: restart_ssh
+      systemd:
+        name: ssh
+        state: restarted
+        enabled: yes
+        masked: no
+
+    - name: restart_resolved
+      service:
+        name: systemd-resolved
+        state: restarted
+
+    - name: restart_fail2ban
+      service:
+        name: fail2ban
+        state: restarted
