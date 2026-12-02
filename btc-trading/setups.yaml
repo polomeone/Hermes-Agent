@@ -1,0 +1,11 @@
+global_context:
+  # macro_thesis: ""
+  # key_levels: []
+
+tactical_setups: []
+  # - id: example-setup
+  #   date: "2026-12-01"
+  #   direction: LONG
+  #   status: WATCHING
+
+archive: []

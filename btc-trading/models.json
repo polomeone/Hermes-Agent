@@ -1,0 +1,48 @@
+{
+  "vision": {
+    "api_type": "gemini",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta",
+    "key_env": "GEMINI_API_KEY",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "subagents": [
+    {
+      "name": "Gemini 3.5 Flash Lite",
+      "enabled": true,
+      "api_type": "gemini",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "key_env": "GEMINI_API_KEY",
+      "model": "gemini-3.5-flash-lite"
+    },
+    {
+      "name": "Mistral 8B",
+      "enabled": true,
+      "api_type": "openai",
+      "base_url": "https://api.mistral.ai/v1",
+      "key_env": "MISTRAL_API_KEY",
+      "model": "ministral-8b-2512"
+    },
+    {
+      "name": "DeepSeek V4 Pro (Nano-GPT)",
+      "enabled": true,
+      "api_type": "openai",
+      "base_url": "https://api.nano-gpt.com/api/v1",
+      "key_env": "NANOGPT_API_KEY",
+      "model": "deepseek/deepseek-v4-pro-0813",
+      "headers": {
+        "User-Agent": "Mozilla/5.0"
+      }
+    },
+    {
+      "name": "Nvidia Nemotron 3 Ultra (Nano-GPT)",
+      "enabled": false,
+      "api_type": "openai",
+      "base_url": "https://api.nano-gpt.com/api/v1",
+      "key_env": "NANOGPT_API_KEY",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "headers": {
+        "User-Agent": "Mozilla/5.0"
+      }
+    }
+  ]
+}
