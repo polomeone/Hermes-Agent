@@ -1,0 +1,5 @@
+timeout_ms: 25000
+wait_after_load_ms: 1500
+max_chars: 12000
+locale: "en-US" # e.g. "en-US", "ru-RU"
+timezone_id: "" # leave empty to inherit host system timezone
